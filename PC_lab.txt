@@ -1,0 +1,411 @@
+Question 1) Write a program familiarisation with HPC programming paradigms:  Single program multiple data and multiple program multiple data (SPMD $ MPMD)
+
+SPMD (Single Program Multiple Data)
+1.spmd_example.c
+#include <mpi.h>
+#include <stdio.h>
+int main(int argc, char** argv) {
+int rank, size;
+MPI_Init(&argc, &argv); // Initialize MPI
+MPI_Comm_rank(MPI_COMM_WORLD, &rank); 
+MPI_Comm_size(MPI_COMM_WORLD, &size); 
+printf("Hello from process %d of %d\n", rank, size);
+MPI_Finalize(); // Finalize MPI
+return 0;
+}
+Execution Steps (SPMD)
+Compile the program:
+mpicc spmd_example.c -o spmd_example
+Run the program with 2 processes:
+mpirun -np 2 ./spmd_example
+
+MPMD (Multiple Program Multiple Data)
+Program 1: master.c
+// master.c
+#include <mpi.h>
+#include <stdio.h>
+int main(int argc, char** argv) {
+int rank;
+MPI_Init(&argc, &argv);
+MPI_Comm_rank(MPI_COMM_WORLD, &rank);
+printf("I am MASTER process %d\n", rank);
+MPI_Finalize();
+return 0;
+}
+
+Program 2: worker.c
+// worker.c
+#include <mpi.h>
+#include <stdio.h>
+int main(int argc, char** argv) {
+int rank;
+MPI_Init(&argc, &argv); 
+MPI_Comm_rank(MPI_COMM_WORLD, &rank);
+printf("I am WORKER process %d\n", rank);
+MPI_Finalize();
+return 0;
+}
+Compile both programs:
+mpicc master.c -o master
+mpicc worker.c -o worker
+mpirun -np 1 ./master : -np 1 ./worker
+Run using MPMD layout:
+mpirun -np 1 ./master : -np 1 ./worker
+
+Question 2) Write a Program to interface speeding up using C/Python programming use  Vectorisation, Compiler optimisation (2a, 2c)
+a) : Element-wise Array Addition
+$] gedit ex2.py
+import numpy as np
+import time
+# Creating large arrays
+N = 10_000_000
+a = np.random.rand(N)
+b = np.random.rand(N)
+# Vectorized addition using NumPy
+start = time.time()
+c = a + b
+end = time.time()
+print("Time taken (Vectorized):", end - start, "seconds")
+print("First 5 elements of result:", c[:5])
+Compilation: python3 ex2.py
+
+b)Compiler Optimizations in C
+-$gedit ex1.c
+#include <stdio.h>
+#include <stdlib.h>
+#include <time.h>
+#define N 100000000
+int main() {
+double *a = malloc(N * sizeof(double));
+double *b = malloc(N * sizeof(double));
+double *c = malloc(N * sizeof(double));
+for (int i = 0; i < N; i++)
+{
+a[i] = drand48();
+b[i] = drand48();
+}
+clock_t start = clock();
+for (int i = 0; i < N; i++) {
+c[i] = a[i] + b[i];
+}
+clock_t end = clock();
+printf("Time taken: %f seconds\n", (double)(end - start) /CLOCKS_PER_SEC);printf("First 5: %f %f %f %f %f\n", c[0], c[1], c[2], c[3], c[4]);
+free(a); free(b); free(c);
+return 0;
+}
+Compilation: without Optimization
+gcc ex1.c -o ex1
+./ex1
+with Optimization
+gcc -03 -march=native -ffast-math ex1.c -o ex1
+./ex1
+
+Question 3)  Write a Program to do basic communication between two processes using MPI. Both in C and Python (3a.c $ 3b.py)
+Program Code: lab3a.c
+#include <mpi.h>
+#include <stdio.h>
+int main(int argc, char** argv) {
+MPI_Init(&argc, &argv);
+int rank;
+MPI_Comm_rank(MPI_COMM_WORLD, &rank);
+int number;
+if (rank == 0) {
+number = 42;
+MPI_Send(&number, 1, MPI_INT, 1, 0, MPI_COMM_WORLD);
+} else if (rank == 1) {
+MPI_Recv(&number, 1, MPI_INT, 0, 0, MPI_COMM_WORLD, MPI_STATUS_IGNORE);
+printf("Process 1 received number %d from Process 0\n", number);
+}
+MPI_Finalize();
+return 0;
+}
+Compile and run:
+mpicc lab3a.c -o lab3a
+mpirun -np 2 ./lab3a
+
+Program Code: $]lab3b.py
+from mpi4py import MPI
+comm = MPI.COMM_WORLD
+rank = comm.Get_rank()
+if rank == 0:
+data = 42
+comm.send(data, dest=1, tag=0)
+elif rank == 1:
+data = comm.recv(source=0, tag=0)
+print(f"Process 1 received data: {data}")
+Compile and run:
+mpirun -np 2 python3 lab3b.py
+
+Question 4) Write a program for broadcast Collective communication in MPI, both in C and Python. (3d.c, 3e.py)
+Program Code: vi lab3d.c
+#include <mpi.h>
+#include <stdio.h>
+int main(int argc, char** argv) {
+MPI_Init(&argc, &argv);
+int rank, data;
+MPI_Comm_rank(MPI_COMM_WORLD, &rank);
+if (rank == 0) data = 100;
+MPI_Bcast(&data, 1, MPI_INT, 0, MPI_COMM_WORLD);
+printf("Process %d received data %d\n", rank, data);
+MPI_Finalize();
+return 0;
+}
+Compilation:
+mpicc lab3d.c -o lab3d
+Run: mpirun -np 2 ./lab3d
+
+Program Code: Python (Broadcast):
+lab3e.py
+from mpi4py import MPI
+comm = MPI.COMM_WORLD
+rank = comm.Get_rank()
+data = None
+if rank == 0:
+data = 100
+data = comm.bcast(data, root=0)
+print(f"Process {rank} received data: {data}")
+Run the program : 
+mpirun -np 2 python3 lab3e.py
+
+Question 5) Write a program in Python for scatter and gather collective communication pattern along with expected output when run with 4 processes. Scatter_example.py, gather_example.py
+MPI Scatter Example in Python
+1)scatter_example.py
+from mpi4py import MPI
+comm = MPI.COMM_WORLD
+rank = comm.Get_rank()
+size = comm.Get_size()
+# Only the root process prepares the data to scatter
+if rank == 0:
+data = [10, 20, 30, 40] # One value for each process
+else:
+data = None
+# Scatter the data: each process gets one item
+recv_data = comm.scatter(data, root=0)
+print(f"Process {rank} received data: 
+Run program
+mpiexec -n 4 python scatter_example.py
+
+Program Code: $]gather_example.py
+from mpi4py import MPI
+Dept of ISE 21 2025-2026comm = MPI.COMM_WORLD
+rank = comm.Get_rank()
+size = comm.Get_size()
+# Each process creates a value (e.g., its rank squared)
+send_data = rank ** 2
+# Root process will collect data from all
+gathered_data = comm.gather(send_data, root=0)
+if rank == 0:
+print(f"Process {rank} gathered data from all processes: {gathered_data}")
+Run program
+mpiexec -n 4 python gather_example.py
+
+Question 6) Write a program in C and Python using MPI for parallel I/O.(3f.c, parallel_io.py)
+Program Code: $]gedit lab3f.c
+#include <mpi.h>
+#include <stdio.h>
+int main(int argc, char** argv) {
+MPI_Init(&argc, &argv);
+int rank;
+MPI_Comm_rank(MPI_COMM_WORLD, &rank);
+MPI_File fh;
+MPI_File_open(MPI_COMM_WORLD, "output.txt", MPI_MODE_CREATE|MPI_MODE_WRONLY, MPI_INFO_NULL, &fh);
+char buf[50];
+sprintf(buf, "Hello from process %d\n", rank);
+MPI_Offset offset = rank * 50;
+MPI_File_write_at(fh, offset, buf, 50, MPI_CHAR, MPI_STATUS_IGNORE);
+MPI_File_close(&fh);
+MPI_Finalize();
+return 0;
+}
+Compile and run: mpicc lab3f.c -o lab3f
+mpirun -2 4 ./lab3f
+
+Program code : $parallel_io.py
+from mpi4py import MPI
+comm = MPI.COMM_WORLD
+rank = comm.Get_rank()
+fh = MPI.File.Open(comm, "output_py.txt", MPI.MODE_CREATE|MPI.MODE_WRONLY)
+data = f"Hello from process {rank}\n".ljust(50)
+offset = rank * 50
+fh.Write_at(offset, data.encode())
+fh.Close()
+Compile and run:
+mpirun -np 2 python3 parallel_io.py
+
+Question 7)Calculate the sum of all elements in an array using parallel programming with OpenMp to speed up the summation(both program in experiment 4)
+Program Code: $]gedit add.c
+#include <stdio.h>
+#include <omp.h>
+int main() {
+int i;
+const int N = 1000;
+int array[N];
+long long sum = 0;
+for(i = 0; i < N; i++) {
+array[i] = 1;
+}
+#pragma omp parallel for reduction(+:sum)
+for(i = 0; i < N; i++) {
+sum += array[i];
+}
+printf("Sum of array elements = %lld\n", sum);
+return 0;
+}
+Compilation: gcc -fopenmp add.c -o add
+Run: ./add
+
+program code: gedit openmp.c
+#include <stdio.h>
+#include <stdlib.h>
+#include <openacc.h>
+#define N 1000
+int main() {
+int i;
+float a[N], b[N], c[N];
+for (i = 0; i < N; i++) {
+a[i] = i * 1.0f;
+b[i] = i * 2.0f;
+}
+#pragma acc parallel loop
+for (i = 0; i < N; i++) {
+c[i] = a[i] + b[i];
+}
+printf("Sample Output:\n");
+for (i = 0; i < 10; i++) {
+printf("c[%d] = %f\n", i, c[i]);
+}
+return 0;
+}
+Compilation:
+mpicc openmp.c -o openmp
+mpirun -np 4 ./openmp
+
+Question 8) Write a simple program using OpenACC to parallelise a loop on a GPU(experiment 5)
+                         And programming with non-vectorisation using Python(2b.py)
+program code : lab5.c
+#include <stdio.h>
+#include <openacc.h>
+#define N 10
+int main() {
+int a[N], b[N], c[N];
+// Initialize arrays
+for (int i = 0; i < N; i++) {
+a[i] = i;
+b[i] = 2 * i;
+}
+#pragma acc parallel loop copyin(a[0:N], b[0:N]) copyout(c[0:N])
+for (int i = 0; i < N; i++) {
+c[i] = a[i] + b[i];
+}
+for (int i = 0; i < N; i++) {
+printf("%d + %d = %d\n", a[i], b[i], c[i]);
+}
+return 0;
+}
+Compilation: mpicc lab5.c -o lab5, 
+To run: mpirun -np 2 ./lab5
+
+Program Code: b) $]gedit loop_add.py
+import numpy as np
+import time
+# Creating large arrays
+N = 10_000_000
+a = np.random.rand(N)
+b = np.random.rand(N)
+c = np.zeros(N)
+# Loop-based addition
+start = time.time()
+for i in range(N):
+c[i] = a[i] + b[i]
+end = time.time()
+print("Time taken (Loop-based):", end - start, "seconds")
+print("First 5 elements of result:", c[:5])
+Compilation: python3 loop_add.py
+
+Question 9)Program to demonstrate Reduction clause in OpenMP. (experiment 7)
+                         Program to demonstrate Fork Join Model in OpenMP (experiment 10)
+Program code of lab7.c
+#include <stdio.h>
+#include <omp.h>
+#define SIZE 1000
+int main() {
+int i;
+int sum = 0;
+int array[SIZE];
+for (i = 0; i < SIZE; i++) {
+array[i] = 1; // Simple case where the sum should be 1000
+}
+#pragma omp parallel for reduction(+:sum)
+for (i = 0; i < SIZE; i++) {
+sum += array[i];
+}
+printf("Total Sum = %d\n", sum);
+return 0;
+}
+Compilation: mpicc lab7.c -o lab7
+Run: mpirun ./lab7
+
+openMP Program: Fork-Join Model
+// lab10.c
+#include <stdio.h>
+#include <omp.h>
+int main() {
+printf("Before parallel region (executed by master thread)\n");
+#pragma omp parallel
+{
+int tid = omp_get_thread_num();
+printf("Inside parallel region - Thread ID: %d\n", tid);
+}
+printf("After parallel region (executed by master thread)\n");
+return 0;
+}
+Compile the program 
+gcc -fopenmp lab10.c -o lab10
+Run the program:
+./lab10
+
+Question 10) Program to demonstrate Scheduling Loops in OpenMP- Odd-Even Transposition Sort(experiment 8)
+Program code : $]gedit lab8.c
+#include <stdio.h>
+#include <stdlib.h>
+#include <omp.h>
+#define N 8
+void printArray(int arr[]) {
+for (int i = 0; i < N; i++)
+printf("%d ", arr[i]);
+printf("\n");
+}
+int main() {
+int arr[N] = {9, 7, 3, 5, 1, 6, 2, 4};
+int phase;
+printf("Original array:\n");
+printArray(arr);
+//omp_set_num_threads(4); // Set number of threads
+for (phase = 0; phase < N; phase++) {
+if (phase % 2 == 0) {
+#pragma omp parallel for schedule(static) // Try dynamic or guidedfor (int i = 0; i < N - 1; i += 2) {
+if (arr[i] > arr[i + 1]) {
+int temp = arr[i];
+arr[i] = arr[i + 1];
+arr[i + 1] = temp;
+}
+}
+}
+else {
+#pragma omp parallel for schedule(static)
+for (int i = 1; i < N - 1; i += 2) {
+if (arr[i] > arr[i + 1]) {
+int temp = arr[i];
+arr[i] = arr[i + 1];
+arr[i + 1] = temp;
+}
+}
+}
+}
+printf("Sorted array:\n");
+printArray(arr);
+return 0;
+}
+Run the program 
+mpicc lab8.c -o lab8
+mpirun ./lab8
